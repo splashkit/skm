@@ -14,6 +14,8 @@ if (WIN32 OR MSYS OR MINGW)
     string(COMPARE EQUAL "MINGW64" "$ENV{MSYSTEM}" MINGW64)
     string(COMPARE EQUAL "CLANGARM64" "$ENV{MSYSTEM}" CLANGARM64)
 
+    set(SK_WINDOWS_ARM64 FALSE)
+
     if (${UCRT64})
         message("Using ucrt64")
         set(PATH_SUFFIX "win64")
@@ -26,6 +28,7 @@ if (WIN32 OR MSYS OR MINGW)
         message("Using clangarm64")
         set(PATH_SUFFIX "win64")
         set(MSYS2_PATH_PART "clangarm64")
+        set(SK_WINDOWS_ARM64 TRUE)
     else ( )
         message(SEND_ERROR "Failed to detect windows architecture")
         return ()
@@ -172,6 +175,17 @@ file(GLOB SPLASHKITCPP_SOURCE_FILES
 
 #### llama sub project ####
 
+set(LLAMA_EXTRA_CMAKE_ARGS "")
+if (SK_WINDOWS_ARM64)
+    # MinGW/CLANGARM64 headers may map POSIX getenv/getenv to the Unicode
+    # _wgetenv variant when UNICODE is enabled. Keep llama.cpp in ANSI mode.
+    list(APPEND LLAMA_EXTRA_CMAKE_ARGS
+        "-DCMAKE_CXX_FLAGS=-UUNICODE -U_UNICODE -include cstdlib"
+        "-DCMAKE_C_FLAGS=-UUNICODE -U_UNICODE"
+    )
+    message("Applying ARM64-only llama.cpp compiler compatibility flags")
+endif()
+
 ExternalProject_Add(
         llama_ext
         SOURCE_DIR "${SK_SRC}/llama.cpp"
@@ -191,6 +205,7 @@ ExternalProject_Add(
             -DGGML_STATIC=ON
             -DGGML_OPENMP=OFF
             -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+            ${LLAMA_EXTRA_CMAKE_ARGS}
     )
 
     ExternalProject_Get_Property(llama_ext INSTALL_DIR)
